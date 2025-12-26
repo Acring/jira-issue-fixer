@@ -1,0 +1,11 @@
+[
+  {
+    "id": "config-1766730892752-q617tl0xx",
+    "name": "xfinity 前端任务修复",
+    "jiraFilterUrl": "https://issue.xsky.com/issues/?filter=21224",
+    "gitlabRepoUrl": "git@gitlab.xsky.com:front-end/pluto.git",
+    "autoFix": false,
+    "createdAt": "2025-12-26T06:34:52.752Z",
+    "updatedAt": "2025-12-26T06:34:52.752Z"
+  }
+]
