@@ -5,7 +5,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Dashboard } from "@/components/dashboard/Dashboard";
 import { ConfigManager } from "@/components/config/ConfigManager";
 import { ResultsPanel } from "@/components/results/ResultsPanel";
-import { configsApi, tasksApi, scanApi, issuesApi, type SimpleIssue } from "@/lib/api";
+import { configsApi, tasksApi, issuesApi, evaluateApi, type SimpleIssue } from "@/lib/api";
 import type { FixTaskConfig, IssueResult, TaskMetadata } from "@/types";
 import { IconDashboard, IconSettings, IconListDetails } from "@tabler/icons-react";
 import { Toaster } from "@/components/ui/sonner";
@@ -50,7 +50,7 @@ export default function Home() {
   const [tasks, setTasks] = React.useState<TaskMetadata[]>([]);
   const [jiraIssues, setJiraIssues] = React.useState<SimpleIssue[]>([]);
   const [selectedConfigId, setSelectedConfigId] = React.useState<string | null>(null);
-  const [isScanning, setIsScanning] = React.useState(false);
+  const [evaluatingIssueKeys, setEvaluatingIssueKeys] = React.useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = React.useState(false);
   const [activeTab, setActiveTab] = React.useState("dashboard");
 
@@ -85,6 +85,7 @@ export default function Home() {
   const loadJiraIssues = React.useCallback(async (configId: string) => {
     try {
       const { issues } = await issuesApi.getByConfig(configId);
+      console.log('issues', issues);
       setJiraIssues(issues);
     } catch (error) {
       console.error('Failed to load Jira issues:', error);
@@ -135,6 +136,7 @@ export default function Home() {
 
     return issueResults;
   }, [tasks, jiraIssues]);
+  console.log('issues 2', issues);
 
   // 添加配置
   const handleAddConfig = async (config: Omit<FixTaskConfig, "id" | "createdAt" | "updatedAt">) => {
@@ -183,23 +185,52 @@ export default function Home() {
     }
   };
 
-  // 开始扫描任务
-  const handleStartFix = async (configId: string) => {
-    setIsScanning(true);
+  // 评估单个 Issue
+  const handleEvaluateIssue = async (issueKey: string) => {
+    if (!selectedConfigId) {
+      toast.error('请先选择配置');
+      return;
+    }
+
+    // 找到对应的 Jira Issue
+    const jiraIssue = jiraIssues.find(i => i.key === issueKey);
+    if (!jiraIssue) {
+      toast.error('找不到对应的 Issue');
+      return;
+    }
+
+    // 添加到正在评估的集合
+    setEvaluatingIssueKeys(prev => new Set(prev).add(issueKey));
+
     try {
-      const result = await scanApi.scan(configId);
-      toast.success(`扫描完成`, {
-        description: `创建了 ${result.created} 个任务，跳过 ${result.skipped} 个已存在任务`,
+      const result = await evaluateApi.evaluate({
+        configId: selectedConfigId,
+        issueKey: jiraIssue.key,
+        summary: jiraIssue.summary,
+        description: jiraIssue.description,
+        issueUrl: jiraIssue.url,
       });
+
+      toast.success(`评估完成`, {
+        description: result.evaluation?.actionable 
+          ? `可修复，置信度 ${Math.round((result.evaluation.confidence ?? 0) * 100)}%`
+          : '不可自动修复',
+      });
+
       // 刷新任务列表
       await loadTasks();
     } catch (error) {
-      console.error('Failed to scan:', error);
-      toast.error('扫描失败', {
+      console.error('Failed to evaluate:', error);
+      toast.error('评估失败', {
         description: error instanceof Error ? error.message : '未知错误',
       });
     } finally {
-      setIsScanning(false);
+      // 从正在评估的集合中移除
+      setEvaluatingIssueKeys(prev => {
+        const next = new Set(prev);
+        next.delete(issueKey);
+        return next;
+      });
     }
   };
 
@@ -252,9 +283,9 @@ export default function Home() {
               configs={configs}
               selectedConfigId={selectedConfigId}
               onSelectConfig={setSelectedConfigId}
-              onStartFix={handleStartFix}
+              onEvaluateIssue={handleEvaluateIssue}
               issues={issues}
-              isScanning={isScanning}
+              evaluatingIssueKeys={evaluatingIssueKeys}
             />
           </TabsContent>
 

@@ -173,3 +173,29 @@ export const scanApi = {
     return result.data!;
   },
 };
+
+// 评估 API
+export interface EvaluateRequest {
+  configId: string;
+  issueKey: string;
+  summary: string;
+  description?: string;
+  detail?: string;
+  issueUrl?: string;
+}
+
+export const evaluateApi = {
+  // 评估单个 Issue
+  async evaluate(params: EvaluateRequest): Promise<{ task: TaskMetadata; evaluation?: { actionable: boolean; confidence: number } }> {
+    const response = await fetch(`${API_BASE}/api/evaluate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+    const result: ApiResponse<{ task: TaskMetadata; evaluation?: { actionable: boolean; confidence: number } }> = await response.json();
+    if (!result.success) {
+      throw new Error(result.error || 'Failed to evaluate issue');
+    }
+    return result.data!;
+  },
+};

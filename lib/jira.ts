@@ -48,7 +48,10 @@ export function extractFilterId(filterUrl: string): string | null {
 }
 
 // 提取基础 URL
-export function extractBaseUrl(filterUrl: string): string {
+export function extractBaseUrl(filterUrl?: string): string {
+  if (!filterUrl) {
+    return '';
+  }
   const match = filterUrl.match(/^(https?:\/\/[^/]+)/);
   return match ? match[1] : '';
 }

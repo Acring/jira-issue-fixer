@@ -8,23 +8,24 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@
 import type { FixTaskConfig, IssueResult } from "@/types";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { IconPlayerPlay, IconRefresh, IconBug, IconCheck, IconX, IconClock, IconLoader2, IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
+import { extractBaseUrl } from "@/lib/jira";
 
 interface DashboardProps {
   configs: FixTaskConfig[];
   selectedConfigId: string | null;
   onSelectConfig: (configId: string) => void;
-  onStartFix: (configId: string) => void;
+  onEvaluateIssue: (issueKey: string) => void;
   issues: IssueResult[];
-  isScanning: boolean;
+  evaluatingIssueKeys: Set<string>;
 }
 
 export function Dashboard({
   configs,
   selectedConfigId,
   onSelectConfig,
-  onStartFix,
+  onEvaluateIssue,
   issues,
-  isScanning,
+  evaluatingIssueKeys,
 }: DashboardProps) {
   const selectedConfig = configs.find((c) => c.id === selectedConfigId);
 
@@ -72,22 +73,6 @@ export function Dashboard({
                 </SelectContent>
               </Select>
             </div>
-            <Button
-              onClick={() => selectedConfigId && onStartFix(selectedConfigId)}
-              disabled={!selectedConfigId || isScanning}
-            >
-              {isScanning ? (
-                <>
-                  <IconLoader2 className="mr-2 h-4 w-4 animate-spin" />
-                  处理中...
-                </>
-              ) : (
-                <>
-                  <IconPlayerPlay className="mr-2 h-4 w-4" />
-                  开始评估
-                </>
-              )}
-            </Button>
           </div>
         </CardContent>
       </Card>
@@ -186,7 +171,12 @@ export function Dashboard({
 
       {/* Issues 列表 */}
       {issues.length > 0 && (
-        <IssuesTable issues={issues} />
+        <IssuesTable 
+          selectedConfig={selectedConfig}
+          issues={issues} 
+          onEvaluateIssue={onEvaluateIssue}
+          evaluatingIssueKeys={evaluatingIssueKeys}
+        />
       )}
     </div>
   );
@@ -209,15 +199,20 @@ function StatusBadge({ status }: { status: IssueResult["status"] }) {
   return <Badge variant={config.variant}>{config.label}</Badge>;
 }
 
-function IssuesTable({ issues }: { issues: IssueResult[] }) {
+interface IssuesTableProps {
+  selectedConfig?: FixTaskConfig;
+  issues: IssueResult[];
+  onEvaluateIssue: (issueKey: string) => void;
+  evaluatingIssueKeys: Set<string>;
+}
+
+function IssuesTable({ selectedConfig, issues, onEvaluateIssue, evaluatingIssueKeys }: IssuesTableProps) {
   const [currentPage, setCurrentPage] = React.useState(1);
   const pageSize = 10;
 
   // 按更新时间降序排序
   const sortedIssues = React.useMemo(() => {
-    return issues
-      .slice()
-      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+    return issues.slice()
   }, [issues]);
 
   const totalPages = Math.ceil(sortedIssues.length / pageSize);
@@ -228,6 +223,7 @@ function IssuesTable({ issues }: { issues: IssueResult[] }) {
   const goToPage = (page: number) => {
     setCurrentPage(Math.max(1, Math.min(page, totalPages)));
   };
+  const jiraBaseUrl = extractBaseUrl(selectedConfig?.jiraFilterUrl);
 
   return (
     <Card>
@@ -247,6 +243,7 @@ function IssuesTable({ issues }: { issues: IssueResult[] }) {
               <TableHead className="w-[80px]">置信度</TableHead>
               <TableHead className="w-[100px]">状态</TableHead>
               <TableHead className="w-[160px]">更新时间</TableHead>
+              <TableHead className="w-[100px]">操作</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -254,7 +251,9 @@ function IssuesTable({ issues }: { issues: IssueResult[] }) {
               <TableRow key={issue.id}>
                 <TableCell className="font-medium">{issue.key}</TableCell>
                 <TableCell className="max-w-[300px] truncate" title={issue.summary}>
-                  {issue.summary}
+                  <a href={`${jiraBaseUrl}/browse/${issue.key}`} target="_blank" rel="noopener noreferrer">
+                    {issue.summary}
+                  </a>
                 </TableCell>
                 <TableCell>
                   {issue.actionable === true ? (
@@ -268,7 +267,7 @@ function IssuesTable({ issues }: { issues: IssueResult[] }) {
                 <TableCell>
                   {issue.confidence !== null ? (
                     <span className={issue.confidence >= 0.8 ? "text-green-600" : issue.confidence >= 0.5 ? "text-yellow-600" : "text-red-600"}>
-                      {Math.round(issue.confidence * 100)}%
+                      {Math.round(issue.confidence)}%
                     </span>
                   ) : (
                     <span className="text-muted-foreground">-</span>
@@ -284,6 +283,43 @@ function IssuesTable({ issues }: { issues: IssueResult[] }) {
                     hour: "2-digit",
                     minute: "2-digit",
                   })}
+                </TableCell>
+                <TableCell>
+                  {(() => {
+                    const isEvaluating = evaluatingIssueKeys.has(issue.key);
+                    const isEvaluated = issue.confidence !== null;
+                    const isProcessing = ['analyzing', 'processing', 'fixing', 'reviewing'].includes(issue.status);
+                    
+                    if (isEvaluating || isProcessing) {
+                      return (
+                        <Button variant="outline" size="sm" disabled>
+                          <IconLoader2 className="h-4 w-4 animate-spin" />
+                        </Button>
+                      );
+                    }
+                    
+                    if (isEvaluated) {
+                      return (
+                        <Button 
+                          variant="outline"
+                          size="sm"
+                          onClick={() => onEvaluateIssue(issue.key)}
+                          title="重新评估"
+                        >
+                          重新评估
+                        </Button>
+                      );
+                    }
+                    
+                    return (
+                      <Button 
+                        size="sm"
+                        onClick={() => onEvaluateIssue(issue.key)}
+                      >
+                        评估
+                      </Button>
+                    );
+                  })()}
                 </TableCell>
               </TableRow>
             ))}
