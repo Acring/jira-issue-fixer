@@ -43,13 +43,21 @@ export interface PullRequest {
 
 // 任务元数据
 export interface TaskMetadata {
+  // issue id
   issueId: string;
+  // issue key
   issueKey: string;
+  // issue 标题
   issueSummary?: string;
+  // issue 详情
   issueDetail?: string;
+  // issue description
   issueDescription?: string;
+  // issue url
   issueUrl: string;
+  // config id
   configId?: string;
+  // config name
   configName?: string;
   gitlabRepoUrl: string;
   gitlabBranch?: string;

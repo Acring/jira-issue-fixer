@@ -2,12 +2,15 @@
   "name": "jira-issue-fixer",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "evaluate": "npx ts-node --project scripts/tsconfig.json scripts/evaluate-issue.ts"
+    "evaluate": "node --loader ts-node/esm --experimental-specifier-resolution=node scripts/evaluate-issue.ts",
+    "test:eval": "node --loader ts-node/esm --experimental-specifier-resolution=node test/evaluation.ts",
+    "get-issue": "node --loader ts-node/esm --experimental-specifier-resolution=node scripts/get-issue-detail/index.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.0.0",
